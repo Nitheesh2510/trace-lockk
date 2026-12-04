@@ -16,6 +16,8 @@ COPY TraceLock_PHP/lib ./lib
 
 RUN chown -R www-data:www-data /var/www/html
 
+ENV TRACELOCK_CONTAINER_FILE=1
+
 EXPOSE 80
 
 # Support dynamic $PORT on Render / Railway / Fly.io

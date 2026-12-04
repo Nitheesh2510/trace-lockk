@@ -3,7 +3,7 @@ declare(strict_types=1);
 function fresh_state(): array { return ['events'=>[], 'incidents'=>[], 'patterns'=>[], 'approvals'=>[], 'quarantine'=>[], 'ledger'=>[], 'sessions'=>[], 'keywords'=>[], 'version'=>1, 'next'=>1]; }
 function state_tx(array $cfg, callable $fn) {
  if ($cfg['storage']==='file') {
-  if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'cli-server') throw new RuntimeException('File storage is local only');
+  if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'cli-server' && getenv('TRACELOCK_CONTAINER_FILE') !== '1') throw new RuntimeException('File storage is local only');
   $p=$cfg['state_file']; if (is_link($p)) throw new RuntimeException('Invalid state path');
   $h=fopen($p,'c+'); if (!$h) throw new RuntimeException('Storage unavailable'); chmod($p,0600);
   try { if (!flock($h,LOCK_EX)) throw new RuntimeException('Lock failed'); $raw=stream_get_contents($h); $s=$raw===''?fresh_state():json_decode($raw,true,512,JSON_THROW_ON_ERROR); $out=$fn($s); $encoded=json_encode($s,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE); rewind($h); if (!ftruncate($h,0) || fwrite($h,$encoded)!==strlen($encoded)) throw new RuntimeException('Write failed'); fflush($h); return $out; } finally {flock($h,LOCK_UN); fclose($h);}
