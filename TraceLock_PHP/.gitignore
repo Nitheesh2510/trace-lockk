@@ -1,0 +1,7 @@
+/config.php
+*.log
+*.sqlite*
+*.db
+.env
+state*.json
+__pycache__/

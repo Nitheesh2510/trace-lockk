@@ -1,0 +1,1 @@
+<?php require __DIR__.'/lib/auth.php';start_auth();if(!is_admin()){http_response_code(403);exit('Sign in first.');}require __DIR__.'/lib/store.php';try{state_tx(require __DIR__.'/config.php',fn(&$s)=>true);echo 'TraceLock storage connected successfully.';}catch(Throwable $e){http_response_code(503);echo 'Storage connection failed. Check configuration.';}

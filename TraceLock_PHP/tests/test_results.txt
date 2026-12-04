@@ -1,0 +1,29 @@
+PASS unauthenticated dashboard rejected
+PASS authenticated dashboard renders new sections
+PASS CSRF required
+PASS benign summary allowed
+PASS untrusted request blocked before execution
+PASS impact is explicitly simulated
+PASS incident impact retrievable
+PASS unvalidated pattern cannot activate
+PASS fixture validation uses actual engine
+PASS administrator approves validated pattern
+PASS verified pattern matches future agent
+PASS policy deactivation
+PASS deactivation removes match; base rule still blocks
+PASS first data release allowed
+PASS cumulative disclosure prevented
+PASS blocked release excluded from ledger
+PASS potential exposure from synthetic dataset size
+PASS sequence signature regression tests pass
+PASS safe recovery produces aggregate report
+PASS caller-supplied admin role cannot expand tools
+PASS send approval required
+PASS quarantine enforced
+PASS custom resource rule enforced server-side
+PASS hash chain consistent
+PASS labeled fixture evaluation calculated
+PASS preview never executes
+PASS raw attack input not persisted
+PASS state survives server restart
+28 HTTP integration checks passed.
