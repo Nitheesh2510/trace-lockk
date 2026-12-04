@@ -1,0 +1,12 @@
+{
+  "scope": "40 synthetic calls; repeated patterns; in-process policy check only",
+  "attack_calls": 20,
+  "unique_attack_patterns": 5,
+  "blocked": 20,
+  "benign_calls": 20,
+  "unique_benign_patterns": 2,
+  "benign_executed": 20,
+  "policy_latency_median_ms": 0.010499999999999999,
+  "policy_latency_p95_ms": 0.0189,
+  "policy_latency_max_ms": 0.0259
+}

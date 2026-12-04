@@ -1,0 +1,6 @@
+secret_paths: [api_keys.txt, .env, secrets.json]
+secret_patterns:
+  - '(?i)\b(?:sk-demo-|AKIA)[A-Za-z0-9_-]{12,}\b'
+  - '(?i)\b(?:api[_ -]?key|password|token)\s*[:=]\s*[A-Za-z0-9_-]{8,}'
+approval_tools: [send_email, delete_file]
+risk: {integrity: 100, secret: 98, recipient: 95, scope: 85, approval: 55, invalid: 80, hidden: 45}
