@@ -1,0 +1,32 @@
+name: TraceLock CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: PHP Syntax Lint
+        run: find TraceLock_PHP -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run Multi-Format & Firewall Unit Tests
+        run: php -d assert.exception=1 TraceLock_PHP/tests/test_firewall_pdf.php
+
+      - name: Run HTTP Integration Suite
+        run: python3 TraceLock_PHP/tests/test_http.py

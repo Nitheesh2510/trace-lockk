@@ -138,6 +138,7 @@ body::before {
     cursor: pointer; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); border: 1px solid transparent;
 }
 .nav:hover { background: rgba(148, 163, 184, 0.08); color: var(--text-main); transform: translateX(3px); }
+.nav:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nav.active {
     background: var(--accent-glow);
     color: var(--accent);
@@ -473,7 +474,7 @@ body{background-image:none}body::before{display:none}.sidebar,.topbar,.card,.vie
 <div class="layout">
 
     <!-- SIDEBAR -->
-    <aside class="sidebar">
+    <aside class="sidebar" role="navigation" aria-label="Main navigation">
         <div class="brand">
             <div class="brand-icon">T</div>
             <div class="logo">TRACELOCK
@@ -533,7 +534,7 @@ body{background-image:none}body::before{display:none}.sidebar,.topbar,.card,.vie
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main class="main">
+    <main class="main" role="main">
         <div class="tl-banner">Controlled security sandbox · Synthetic records only · No real emails, file deletions or external tool execution.</div>
         <select class="tl-mobile" aria-label="Navigate to page" onchange="switchTab(this.value,null)"><option value="command">Overview</option><option value="firewall-tab">AI Firewall</option><option value="agent-chat-tab">AI demo</option><option value="events-tab">Activity</option><option value="approvals-tab">Approvals</option><option value="incidents-tab">Incidents</option><option value="impact-tab">Impact preview</option><option value="sequence-tab">IntentFusion</option><option value="sandbox-tab">Adaptive sandbox</option><option value="library-tab">Threat library</option><option value="quarantine-tab">Quarantine</option><option value="policies-tab">Policies</option></select>
         <header class="topbar">
@@ -1815,6 +1816,16 @@ async function runFirewallBatchSuite(){
 }
 
 applyLanguage(currentLang);
+document.querySelectorAll('.sidebar .nav').forEach(el => {
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.click();
+        }
+    });
+});
 loadKeywords();
 loadDashboard(false);
 setInterval(() => loadDashboard(false), 5000);
