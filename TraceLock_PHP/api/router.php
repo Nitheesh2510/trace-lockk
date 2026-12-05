@@ -9,7 +9,8 @@ if($method==='POST'&&(int)($_SERVER['CONTENT_LENGTH']??0)>100000)respond(['error
 try {
  $body=$method==='POST'?json_decode(file_get_contents('php://input'),true,32,JSON_THROW_ON_ERROR):[];if(!is_array($body))throw new InvalidArgumentException('JSON object required');
  $cfg=require __DIR__.'/../config.php';$route=basename($_SERVER['SCRIPT_NAME'],'.php');$write=$method==='POST';
- $result=state_tx($cfg,function(array &$s)use($route,$write,$body){
+ $readOnly=!$write||$route==='preview'||$route==='evaluation';
+ $handler=function(array &$s)use($route,$write,$body){
   if($route==='dashboard'&&!$write){$counts=['total'=>0,'allowed'=>0,'blocked'=>0,'pending'=>0];foreach($s['events'] as $e){$k=strtolower($e['status']);if(isset($counts[$k])){$counts[$k]++;$counts['total']++;}}return ['counts'=>$counts,'events'=>array_slice(array_reverse($s['events']),0,200),'approvals'=>array_values($s['approvals']),'version'=>$s['version'],'open_approvals'=>count(array_filter($s['approvals'],fn($a)=>$a['status']==='PENDING'))];}
   if(in_array($route,['simulate','intercept'],true)&&$write)return execute_request($s,request_from($body));
   if($route==='preview'&&$write){$r=request_from($body);$d=evaluate($s,$r);$d['executed']=false; if($d['status']==='BLOCKED')$d['impact']=impact($r,$d);return $d;}
@@ -27,7 +28,8 @@ try {
   if($route==='audit_verify'&&!$write){$prev=str_repeat('0',64);$bad=[];foreach($s['events'] as $e){$hash=$e['hash'];unset($e['hash']);if($e['previous_hash']!==$prev||!hash_equals($hash,hash('sha256',json_encode($e,JSON_THROW_ON_ERROR))))$bad[]=$e['id'];$prev=$hash;}return ['chain_intact'=>!$bad,'verified_records'=>count($s['events'])-count($bad),'tampered_ids'=>$bad];}
   if($route==='export'&&!$write)return ['export'=>$s['events']];
   throw new InvalidArgumentException('Unsupported route or method');
- });
+ };
+ if($readOnly){$snap=state_read($cfg);$result=$handler($snap);}else{$result=state_tx($cfg,$handler);}
  if($route==='export'){header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="tracelock-events.csv"');$h=fopen('php://output','w');fputcsv($h,['id','created_at','action','source','status','risk','reasons'],',','"','');foreach($result['export'] as $e)fputcsv($h,[$e['id'],$e['created_at'],$e['action'],$e['source'],$e['status'],$e['risk'],implode('; ',$e['reasons'])],',','"','');exit;}
  respond($result);
 }catch(InvalidArgumentException|JsonException $e){respond(['error'=>'Invalid request: '.$e->getMessage()],400);}catch(Throwable $e){error_log('TraceLock: '.get_class($e));respond(['error'=>'Security service unavailable; no operation authorized. Check server configuration.'],503);}

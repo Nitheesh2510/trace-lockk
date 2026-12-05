@@ -1828,7 +1828,7 @@ document.querySelectorAll('.sidebar .nav').forEach(el => {
 });
 loadKeywords();
 loadDashboard(false);
-setInterval(() => loadDashboard(false), 5000);
+setInterval(() => { if (!document.hidden) loadDashboard(false); }, 5000);
 </script>
 </body>
 </html>
