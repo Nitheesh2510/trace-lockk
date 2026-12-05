@@ -6,6 +6,28 @@ TraceLock is a self-hosted **Pre-AI Security & Privacy Firewall** written in PHP
 
 ---
 
+## Problem Statement
+
+AI assistants and enterprise copilots routinely read external files (PDFs, Word documents, PowerPoint decks, emails, and web content) and invoke tools on behalf of users. This introduces critical security and privacy risks:
+
+- **Indirect Prompt Injection & Hidden Traps:** Attackers hide malicious instructions using white-letter text in PDFs (`1 1 1 rg`), invisible rendering (`3 Tr`), microscopic fonts, hidden Office XML (`<w:vanish/>`, `#FFFFFF`), CSS `opacity:0`/`display:none`, or zero-width Unicode characters that humans cannot see—but AI models read and obey.
+- **Credential & Confidential Data Exfiltration:** Untrusted inputs can trick an AI into leaking API keys, private keys, passwords, or internal files to external recipients.
+- **Multi-Step Cumulative Disclosure:** Even when individual data views appear harmless (e.g., viewing an employee directory and then a compensation table), combining them in the same session exposes sensitive identifiable records.
+- **Lack of Pre-AI Enforcement & Auditability:** Calling an LLM directly without a deterministic gateway leaves no tamper-evident audit trail, no automated rule hardening, and no isolation for misbehaving agents.
+
+---
+
+## Solution
+
+**TraceLock** acts as a zero-trust **Pre-AI Security & Privacy Firewall** between users/files and the AI model:
+
+1. **Multi-Format Deep Inspection (`lib/pdf.php`, `lib/doc_inspector.php`):** Unpacks binary PDFs (`FlateDecode`), Word/PowerPoint/Excel archives, RTF, and text/data files in pure PHP to extract text and detect white-letter text, invisible streams, tiny fonts, and embedded VBA macros before an AI ever sees the file.
+2. **Deterministic Multi-Layer Policy Engine (`lib/engine.php`):** Screens every request for prompt injections, jailbreaks, Base64/URL-encoded payloads, `<script>` tags, secret keys, decoy trap files, custom blocked keywords, tool/resource allowlists, and **IntentFusion** cumulative disclosure (`CUMULATIVE_DISCLOSURE`).
+3. **Hard Stop Before AI Execution (`api/firewall.php`, `lib/ai_bridge.php`):** Blocked requests are stopped at the firewall (`ai_forwarded: false`) and never sent to Gemini, OpenAI, or Ollama; only verified `ALLOWED` requests are forwarded.
+4. **Automated Self-Hardening & Privacy-Preserving Audit:** Automatically validates and activates learned threat signatures (**Auto-Harden**), quarantines repeat/critical agents (**Auto-Quarantine**), omits raw attack payloads from storage, and logs every decision in a SHA-256 hash-chained audit trail.
+
+---
+
 ## System Architecture Diagram
 
 ```mermaid
