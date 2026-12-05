@@ -28,6 +28,7 @@ if (!$serviceAuthOk) {
     if (!is_admin()) fw_respond(['error' => 'Administrator sign-in or valid Bearer API key required'], 401);
     if (!csrf_ok((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) fw_respond(['error' => 'CSRF validation failed'], 403);
 }
+if (session_status()===PHP_SESSION_ACTIVE) session_write_close();
 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 5 * 1024 * 1024) fw_respond(['error' => 'Request too large (max 5 MB)'], 413);
 
 try {
@@ -107,6 +108,11 @@ try {
         }
     }
 
+    // Service credentials do not authenticate end-user intent.
+    if ($serviceAuthOk) {
+        if (($body['source'] ?? $body['source_context'] ?? 'user') === 'user') $body['source'] = 'external';
+        $body['agent_id'] = 'service-'.substr(hash('sha256',$configuredKey),0,20);
+    }
     $req = request_from($body);
     $req['pdf_flags'] = $pdfFlags;
     $req['pdf_details'] = $pdfDetails;

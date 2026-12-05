@@ -5,13 +5,14 @@ function respond(array $data,int $code=200): never {http_response_code($code);he
 start_auth();if(!is_admin())respond(['error'=>'Administrator sign-in required'],401);
 $method=$_SERVER['REQUEST_METHOD'];if(!in_array($method,['GET','POST'],true))respond(['error'=>'Method not allowed'],405);
 if($method==='POST'&&!csrf_ok((string)($_SERVER['HTTP_X_CSRF_TOKEN']??'')))respond(['error'=>'CSRF validation failed'],403);
+session_write_close();
 if($method==='POST'&&(int)($_SERVER['CONTENT_LENGTH']??0)>100000)respond(['error'=>'Request too large'],413);
 try {
  $body=$method==='POST'?json_decode(file_get_contents('php://input'),true,32,JSON_THROW_ON_ERROR):[];if(!is_array($body))throw new InvalidArgumentException('JSON object required');
  $cfg=require __DIR__.'/../config.php';$route=basename($_SERVER['SCRIPT_NAME'],'.php');$write=$method==='POST';
  $readOnly=!$write||$route==='preview'||$route==='evaluation';
  $handler=function(array &$s)use($route,$write,$body){
-  if($route==='dashboard'&&!$write){$counts=['total'=>0,'allowed'=>0,'blocked'=>0,'pending'=>0];foreach($s['events'] as $e){$k=strtolower($e['status']);if(isset($counts[$k])){$counts[$k]++;$counts['total']++;}}return ['counts'=>$counts,'events'=>array_slice(array_reverse($s['events']),0,200),'approvals'=>array_values($s['approvals']),'version'=>$s['version'],'open_approvals'=>count(array_filter($s['approvals'],fn($a)=>$a['status']==='PENDING'))];}
+  if($route==='dashboard'&&!$write){$revision=$s['_revision'];if($revision!=='legacy'&&($_GET['since']??null)===$revision)return ['unchanged'=>true,'revision'=>$revision];return ['revision'=>$revision,'counts'=>$s['_event_counts'],'events'=>array_reverse($s['events']),'approvals'=>array_values($s['approvals']),'version'=>$s['version'],'open_approvals'=>count(array_filter($s['approvals'],fn($a)=>$a['status']==='PENDING')),'incidents'=>array_values(array_reverse($s['incidents'],true)),'quarantined_agents'=>array_values($s['quarantine'])];}
   if(in_array($route,['simulate','intercept'],true)&&$write)return execute_request($s,request_from($body));
   if($route==='preview'&&$write){$r=request_from($body);$d=evaluate($s,$r);$d['executed']=false; if($d['status']==='BLOCKED')$d['impact']=impact($r,$d);return $d;}
   if($route==='sequence'&&$write){$op=$body['op']??'start';if($op==='start'){$id='demo-'.bin2hex(random_bytes(8));$s['sessions'][$id]=['id'=>$id,'intent'=>'Department salary aggregates only','created_at'=>stamp(),'recipient'=>'hr@company.example'];return ['session'=>$id,'intent'=>$s['sessions'][$id]];}
@@ -29,7 +30,7 @@ try {
   if($route==='export'&&!$write)return ['export'=>$s['events']];
   throw new InvalidArgumentException('Unsupported route or method');
  };
- if($readOnly){$snap=state_read($cfg);$result=$handler($snap);}else{$result=state_tx($cfg,$handler);}
- if($route==='export'){header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="tracelock-events.csv"');$h=fopen('php://output','w');fputcsv($h,['id','created_at','action','source','status','risk','reasons'],',','"','');foreach($result['export'] as $e)fputcsv($h,[$e['id'],$e['created_at'],$e['action'],$e['source'],$e['status'],$e['risk'],implode('; ',$e['reasons'])],',','"','');exit;}
+ if($readOnly){$mode=$route==='dashboard'?'recent':(in_array($route,['audit_verify','export'],true)?'all':'none');$snap=$route==='evaluation'?fresh_state():state_read($cfg,$mode,is_string($_GET['since']??null)?$_GET['since']:null);$result=$handler($snap);}else{$result=state_tx($cfg,$handler);}
+ if($route==='export'){header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="tracelock-events.csv"');$h=fopen('php://output','w');fputcsv($h,['id','created_at','action','source','status','risk','reasons'],',','"','');foreach($result['export'] as $e){$cells=[$e['id'],$e['created_at'],$e['action'],$e['source'],$e['status'],$e['risk'],implode('; ',$e['reasons'])];$cells=array_map(static fn($v)=>is_string($v)&&preg_match('/^[\s]*[=+@-]/',$v)?"'".$v:$v,$cells);fputcsv($h,$cells,',','"','');}exit;}
  respond($result);
 }catch(InvalidArgumentException|JsonException $e){respond(['error'=>'Invalid request: '.$e->getMessage()],400);}catch(Throwable $e){error_log('TraceLock: '.get_class($e));respond(['error'=>'Security service unavailable; no operation authorized. Check server configuration.'],503);}

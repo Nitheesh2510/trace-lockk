@@ -21,7 +21,7 @@ The new adaptive library generates scoped signatures from **known indicators and
    ```
 
    Alternatively set the `TRACELOCK_DB_HOST`, `TRACELOCK_DB_NAME`, `TRACELOCK_DB_USER`, `TRACELOCK_DB_PASS`, `TRACELOCK_ADMIN_HASH` environment variables where supported. `config.php` is PHP, not a plaintext config file. Do not expose copies or backups of it. Use HTTPS on the public host. No default admin password is included.
-4. Open the site's `index.php`, sign in using the password (not the hash). The first API request creates the `tracelock_state_v2` InnoDB table automatically. The configured DB account needs create/read/write permissions. Existing tables are not modified or migrated. If necessary, open `test-db.php` after signing in to check the connection. MySQL itself was not available for testing in the build environment.
+4. Open the site's `index.php`, sign in using the password (not the hash). The first API request creates the `tracelock_state_v2` InnoDB table automatically. The configured DB account needs create/read/write permissions. The optimization upgrade migrates historical audit events into tracelock_events_v3. Back up the database and stop the old application first; do not downgrade without restoring the backup. If necessary, open `test-db.php` after signing in to check the connection. MySQL itself was not available for testing in the build environment.
 5. Choose **Test an AI Action** and check a sample. Open **Impact preview**, **Adaptive sandbox** or **IntentFusion / ledger**. Dashboard event counts refresh every five seconds using HTTP polling; no WebSocket or persistent worker required.
 
 ## Local development without MySQL

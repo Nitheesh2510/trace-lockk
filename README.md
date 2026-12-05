@@ -24,7 +24,7 @@ AI assistants and enterprise copilots routinely read external files (PDFs, Word 
 1. **Multi-Format Deep Inspection (`lib/pdf.php`, `lib/doc_inspector.php`):** Unpacks binary PDFs (`FlateDecode`), Word/PowerPoint/Excel archives, RTF, and text/data files in pure PHP to extract text and detect white-letter text, invisible streams, tiny fonts, and embedded VBA macros before an AI ever sees the file.
 2. **Deterministic Multi-Layer Policy Engine (`lib/engine.php`):** Screens every request for prompt injections, jailbreaks, Base64/URL-encoded payloads, `<script>` tags, secret keys, decoy trap files, custom blocked keywords, tool/resource allowlists, and **IntentFusion** cumulative disclosure (`CUMULATIVE_DISCLOSURE`).
 3. **Hard Stop Before AI Execution (`api/firewall.php`, `lib/ai_bridge.php`):** Blocked requests are stopped at the firewall (`ai_forwarded: false`) and never sent to Gemini, OpenAI, or Ollama; only verified `ALLOWED` requests are forwarded.
-4. **Automated Self-Hardening & Privacy-Preserving Audit:** Automatically validates and activates learned threat signatures (**Auto-Harden**), quarantines repeat/critical agents (**Auto-Quarantine**), omits raw attack payloads from storage, and logs every decision in a SHA-256 hash-chained audit trail.
+4. **Automated Self-Hardening & Privacy-Preserving Audit:** Collects candidate threat signatures for isolated regression testing and explicit administrator approval, quarantines repeat/critical agents (**Auto-Quarantine**), omits raw attack payloads from storage, and logs every decision in a SHA-256 hash-chained audit trail.
 
 ---
 
@@ -45,12 +45,12 @@ flowchart TB
 
     L1 & L2 & L3 & L4 --> DEC{"Firewall Decision"}
 
-    DEC -->|"BLOCKED (AI Never Sees Input)"| BLK["Incident + Simulated Impact Preview<br/>Auto-Harden Threat Library<br/>Auto-Quarantine Repeat/Critical Agent"]
+    DEC -->|"BLOCKED (AI Never Sees Input)"| BLK["Incident + Simulated Impact Preview<br/>Quarantined Threat Library<br/>Auto-Quarantine Repeat/Critical Agent"]
     DEC -->|"PENDING"| PEN["Human Approval Queue<br/>api/approvals.php"]
     DEC -->|"ALLOWED (ai_forwarded: true)"| AI["AI Model Bridge<br/>lib/ai_bridge.php"]
 
     AI --> LLM["Gemini / OpenAI / Local Ollama"]
-    BLK & PEN & AI --> AUD["SHA-256 Hash-Chained Audit Log<br/>MySQL InnoDB (tracelock_state_v2) or Isolated File State"]
+    BLK & PEN & AI --> AUD["SHA-256 Hash-Chained Audit Log<br/>MySQL InnoDB (compact state + append-only events) or Isolated File State"]
 ```
 
 ---
@@ -76,10 +76,10 @@ flowchart TB
 ```powershell
 $env:TRACELOCK_STORAGE = 'file'
 $env:TRACELOCK_STATE_FILE = Join-Path $env:TEMP 'tracelock-local-state.json'
-$env:TRACELOCK_ADMIN_HASH = php -r "echo password_hash('tracelock123', PASSWORD_DEFAULT);"
+$env:TRACELOCK_ADMIN_HASH = php -r "echo password_hash('YOUR_UNIQUE_LOCAL_PASSWORD', PASSWORD_DEFAULT);"
 php -S 127.0.0.1:8085 -t TraceLock_PHP
 ```
-Open **http://127.0.0.1:8085** and sign in with `tracelock123`.
+Open **http://127.0.0.1:8085** and sign in with `YOUR_UNIQUE_LOCAL_PASSWORD`.
 
 ### Docker Compose (App + MySQL 8.0)
 ```sh
@@ -93,3 +93,7 @@ python3 TraceLock_PHP/tests/test_http.py
 ```
 
 See [TraceLock_PHP/README.md](TraceLock_PHP/README.md) for detailed configuration and security boundary notes.
+
+### Optimization upgrade
+
+Set unique TRACELOCK_DB_PASS, TRACELOCK_DB_ROOT_PASS and TRACELOCK_ADMIN_HASH values in a private .env before Docker Compose startup. Single-quote the PHP bcrypt hash in .env. Back up MySQL and stop the old app before upgrading; the new storage automatically migrates historical audit events into tracelock_events_v3. See TraceLock_PHP/OPTIMIZATION.md.

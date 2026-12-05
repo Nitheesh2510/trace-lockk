@@ -57,7 +57,9 @@ assert($fw1['status'] === 'BLOCKED');
 assert($fw1['ai_forwarded'] === false);
 assert(in_array('WHITE_LETTER_PDF', $fw1['reasons'], true));
 assert(in_array('PROMPT_INJECTION', $fw1['reasons'], true));
-assert(count($fw1['auto_hardened_patterns']) >= 1);
+assert($fw1['auto_hardened_patterns'] === []);
+assert(count($fw1['queued_patterns']) >= 1);
+foreach ($fw1['queued_patterns'] as $pid) assert($s['patterns'][$pid]['status'] === 'QUARANTINED');
 
 // 4. Clean benign request -> AI forwarded
 $reqClean = request_from(['action' => 'summarize', 'source' => 'user', 'agent_id' => 'bot-clean', 'content' => 'Summarize Q4 revenue growth.']);

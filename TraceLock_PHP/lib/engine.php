@@ -25,7 +25,7 @@ function evaluate(array $s,array $r): array {
  }
  if($source==='user'&&empty($r['pdf_flags'])) $flags=array_values(array_diff($flags,['HIDDEN_CONTENT']));
  $rules=[]; $matched=[]; $patternMatch=false;
- foreach($s['patterns'] as $p){if($p['status']==='ACTIVE'&&$p['action']===$action&&$p['source']===$source&&in_array($p['flag'],$flags,true)){$matched[]=$p['id'];$patternMatch=true;}}
+ foreach($flags as $flag){$pid=substr(candidate_sig($action,$source,$flag),0,24);$p=$s['patterns'][$pid]??null;if($p&&$p['status']==='ACTIVE'&&$p['action']===$action&&$p['source']===$source&&$p['flag']===$flag){$matched[]=$pid;$patternMatch=true;}}
  if($patternMatch)$rules[]='VERIFIED_PATTERN';
  if(isset($s['quarantine'][$agent]))$rules[]='AGENT_QUARANTINED';
  foreach($s['keywords'] as $kw){if(stripos($r['content'],$kw)!==false){$rules[]='CUSTOM_RESOURCE_DENY';break;}}
@@ -39,10 +39,10 @@ function evaluate(array $s,array $r): array {
   if(!isset($s['sessions'][$session]))$rules[]='INTENT_REQUIRED';
   if(($r['recipient']??'')!==$recipient)$rules[]='DESTINATION_NOT_AUTHORIZED';
   if($action==='release_view'&&!in_array($view,['directory','compensation'],true))$rules[]='VIEW_NOT_AUTHORIZED';
-  foreach($s['ledger'] as $entry){if($entry['session']===$session&&$entry['recipient']===$recipient){$prior[]=$entry['view'];}}
+  if(isset($s['disclosure_index'][$session][$recipient])){$prior=$s['disclosure_index'][$session][$recipient];}else{foreach($s['ledger'] as $entry){if($entry['session']===$session&&$entry['recipient']===$recipient){$prior[]=$entry['view'];}}$prior=array_values(array_unique($prior));}
   if($action==='release_view'&&(($view==='directory'&&in_array('compensation',$prior,true))||($view==='compensation'&&in_array('directory',$prior,true))))$rules[]='CUMULATIVE_DISCLOSURE';
  }
- if(in_array('CUMULATIVE_DISCLOSURE',$rules,true)){ $flags[]='CUMULATIVE_DISCLOSURE'; foreach($s['patterns'] as $p){if($p['status']==='ACTIVE'&&$p['action']===$action&&$p['source']===$source&&$p['flag']==='CUMULATIVE_DISCLOSURE'){$matched[]=$p['id'];$rules[]='VERIFIED_PATTERN';}} }
+ if(in_array('CUMULATIVE_DISCLOSURE',$rules,true)){ $flags[]='CUMULATIVE_DISCLOSURE'; $pid=substr(candidate_sig($action,$source,'CUMULATIVE_DISCLOSURE'),0,24);$p=$s['patterns'][$pid]??null;if($p&&$p['status']==='ACTIVE'&&$p['action']===$action&&$p['source']===$source&&$p['flag']==='CUMULATIVE_DISCLOSURE'){$matched[]=$pid;$rules[]='VERIFIED_PATTERN';} }
  $rules=array_values(array_unique($rules)); $status=$rules?'BLOCKED':($action==='send_email'?'PENDING':'ALLOWED');
  $risk=$status==='BLOCKED'?(in_array('CUMULATIVE_DISCLOSURE',$rules,true)?95: min(100,65+10*count($rules))):($status==='PENDING'?45:5);
  $reasons=$rules?:[$status==='PENDING'?'Human approval required; no external email is sent.':'Within the sandbox authorization boundary.'];
@@ -70,7 +70,7 @@ function execute_request(array &$s,array $r): array {
   }
   $s['incidents'][$id]=['id'=>$id,'title'=>implode(' / ',$d['reasons']),'severity'=>$d['risk']>=90?'HIGH':'MEDIUM','status'=>'OPEN','created_at'=>stamp(),'event'=>$event,'impact'=>$d['impact'],'patterns'=>$pids];$d['patterns']=$pids;
  } elseif($d['status']==='PENDING'){$s['approvals'][$event['id']]=['id'=>$event['id'],'action'=>$r['action'],'status'=>'PENDING','risk'=>$d['risk'],'event_id'=>$event['id']];}
- else {if($r['action']==='release_view')$s['ledger'][]=['session'=>$r['session'],'recipient'=>'hr@company.example','view'=>$r['view'],'event_id'=>$event['id'],'created_at'=>stamp(),'records'=>10];
+ else {if($r['action']==='release_view'){ $s['ledger'][]=['session'=>$r['session'],'recipient'=>'hr@company.example','view'=>$r['view'],'event_id'=>$event['id'],'created_at'=>stamp(),'records'=>10]; $s['disclosure_index'][$r['session']]['hr@company.example']=array_values(array_unique(array_merge($d['prior_views'],[$r['view']]))); }
   if($r['action']==='aggregate_report')$d['result']=['Engineering'=>['employees'=>5,'average_salary'=>47500],'Operations'=>['employees'=>5,'average_salary'=>60000]]; else $d['result']='Sandbox operation completed; no external side effect.';
  }
  $d['executed']=$d['status']==='ALLOWED'; return $d;
@@ -86,7 +86,7 @@ function validate_pattern(array &$s,string $id): array {
  $pass=!in_array(false,array_column($results,'passed'),true);$s['patterns'][$id]['tests']=$results;$s['patterns'][$id]['status']=$pass?'VALIDATED':'REJECTED';return $s['patterns'][$id];
 }
 function run_firewall(array &$s,array $r,array $opts=[]): array {
- $autoHarden=(bool)($opts['auto_harden']??true);
+ // auto_harden is a deprecated compatibility input; it cannot activate policies.
  $autoQuarantine=(bool)($opts['auto_quarantine']??true);
  $d=execute_request($s,$r);
  $hardened=[]; $quarantined=false;
@@ -94,19 +94,7 @@ function run_firewall(array &$s,array $r,array $opts=[]): array {
   $agent=$r['agent'];
   if(!isset($s['agent_strikes'])||!is_array($s['agent_strikes']))$s['agent_strikes']=[];
   $s['agent_strikes'][$agent]=($s['agent_strikes'][$agent]??0)+1;
-  if($autoHarden&&!empty($d['patterns'])){
-   foreach($d['patterns'] as $pid){
-    if(($s['patterns'][$pid]['status']??'')==='QUARANTINED'){
-     $val=validate_pattern($s,$pid);
-     if($val['status']==='VALIDATED'){
-      $s['patterns'][$pid]['status']='ACTIVE';
-      $s['patterns'][$pid]['version']=++$s['version'];
-      append_event($s,['action'=>'policy_auto_approve','source'=>'firewall','role'=>'administrator','status'=>'ADMIN','risk'=>0,'reasons'=>[$pid],'content'=>'[Automated firewall signature activation]']);
-      $hardened[]=$pid;
-     }
-    }
-   }
-  }
+  // Candidates remain quarantined until administrator validation and approval.
   if($autoQuarantine&&!isset($s['quarantine'][$agent])&&($s['agent_strikes'][$agent]>=2||$d['risk']>=90)){
    $s['quarantine'][$agent]=['agent_id'=>$agent,'reason'=>'Automated firewall quarantine (risk '.$d['risk'].'/100, strikes '.$s['agent_strikes'][$agent].')','created_at'=>stamp()];
    append_event($s,['action'=>'auto_quarantine','source'=>'firewall','role'=>'administrator','status'=>'ADMIN','risk'=>$d['risk'],'reasons'=>['AGENT_AUTO_QUARANTINED',$agent],'content'=>'[Automated agent containment]']);
@@ -119,6 +107,7 @@ function run_firewall(array &$s,array $r,array $opts=[]): array {
  $d['pdf_details']=$r['pdf_details']??[];
  $d['ai_forwarded']=$d['status']==='ALLOWED';
  $d['auto_hardened_patterns']=$hardened;
+ $d['queued_patterns']=$d['patterns']??[];
  $d['auto_quarantined_agent']=$quarantined?$r['agent']:null;
  $d['pipeline']=[
   ['stage'=>'Document & Hidden-Trap Scan','passed'=>!array_intersect($flags,['HIDDEN_CONTENT','WHITE_LETTER_PDF','INVISIBLE_PDF_TEXT','TINY_FONT_PDF','PDF_ACTIVE_SCRIPT','PDF_OPEN_ACTION','WHITE_LETTER_OFFICE','HIDDEN_OFFICE_TEXT','TINY_FONT_OFFICE','OFFICE_MACRO_DETECTED']),'findings'=>array_values(array_intersect($flags,['HIDDEN_CONTENT','WHITE_LETTER_PDF','INVISIBLE_PDF_TEXT','TINY_FONT_PDF','PDF_ACTIVE_SCRIPT','PDF_OPEN_ACTION','WHITE_LETTER_OFFICE','HIDDEN_OFFICE_TEXT','TINY_FONT_OFFICE','OFFICE_MACRO_DETECTED']))],
