@@ -26,7 +26,42 @@ jobs:
         run: find TraceLock_PHP -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: Run Multi-Format & Firewall Unit Tests
-        run: php -d assert.exception=1 TraceLock_PHP/tests/test_firewall_pdf.php
+        run: php -d zend.assertions=1 -d assert.exception=1 TraceLock_PHP/tests/test_firewall_pdf.php
+
+      - name: Run optimized storage tests
+        run: php -d zend.assertions=1 -d assert.exception=1 TraceLock_PHP/tests/test_optimized_storage.php
 
       - name: Run HTTP Integration Suite
         run: python3 TraceLock_PHP/tests/test_http.py
+
+  mysql-storage:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test-only-ci-password
+          MYSQL_DATABASE: tracelock_test
+          MYSQL_USER: tracelock_test
+          MYSQL_PASSWORD: test-only-ci-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-only-ci-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql
+      - name: Test MySQL migration and incremental event writes
+        env:
+          TRACELOCK_TEST_MYSQL: '1'
+          TRACELOCK_TEST_DB_HOST: 127.0.0.1
+          TRACELOCK_TEST_DB_NAME: tracelock_test
+          TRACELOCK_TEST_DB_USER: tracelock_test
+          TRACELOCK_TEST_DB_PASS: test-only-ci-password
+        run: php -d zend.assertions=1 -d assert.exception=1 TraceLock_PHP/tests/test_optimized_storage.php
